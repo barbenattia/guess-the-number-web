@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guess the Number</title>
+<style>
+  :root {
+    --background: #1b1464;
+    --high: #ff5e57;
+    --low: #4bcffa;
+    --win: #0be881;
+    --neutral: #ffdd59;
+    --orange: #ffa801;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--background);
+    color: white;
+    font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", cursive, sans-serif;
+    text-align: center;
+    overflow-x: hidden;
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 520px;
+    padding: 32px 20px;
+  }
+
+  h1 {
+    margin: 0 0 16px;
+    font-size: clamp(2rem, 8vw, 2.8rem);
+  }
+
+  h1 span { transition: color 0.3s; }
+
+  .intro { font-size: 1.05rem; margin: 0 0 40px; }
+
+  #feedback {
+    min-height: 3rem;
+    margin: 0;
+    font-size: 2.1rem;
+    font-weight: bold;
+    color: var(--neutral);
+  }
+
+  #feedback.pop { animation: pop 0.3s; }
+
+  @keyframes pop {
+    0% { transform: scale(0.7); }
+    70% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+
+  #hint { min-height: 1.6rem; margin: 12px 0 36px; font-size: 1.05rem; }
+
+  .row {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  [hidden] { display: none !important; }
+
+  input {
+    width: 130px;
+    padding: 8px;
+    border: 4px solid transparent;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 1.9rem;
+    font-weight: bold;
+    text-align: center;
+    color: var(--background);
+    background: white;
+  }
+
+  button {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 1.25rem;
+    font-weight: bold;
+    color: var(--background);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+
+  button:hover { transform: scale(1.07) rotate(-2deg); }
+  button:active { transform: scale(0.95); }
+
+  input:focus-visible, button:focus-visible {
+    outline: 4px solid white;
+    outline-offset: 3px;
+  }
+
+  #guess-button { background: var(--orange); }
+  #again-button, #back-button { background: var(--win); }
+  #quit-button { background: var(--high); }
+
+  #tries {
+    margin: 44px 0 10px;
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: var(--neutral);
+  }
+
+  #history { min-height: 1.5rem; margin: 0; font-size: 0.95rem; }
+
+  #goodbye h2 { font-size: 2rem; color: var(--neutral); }
+
+  #confetti {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .piece {
+    position: absolute;
+    top: -20px;
+    animation: fall linear forwards;
+  }
+
+  @keyframes fall {
+    to { transform: translate(var(--drift), 110vh) rotate(720deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #feedback.pop { animation: none; }
+    button { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="confetti" aria-hidden="true"></div>
+
+<main>
+  <h1 id="title" aria-label="Guess the Number!"></h1>
+
+  <section id="game">
+    <p class="intro">I'm thinking of a number between <span id="low"></span> and <span id="high"></span>.</p>
+
+    <p id="feedback" role="status"></p>
+    <p id="hint" role="status"></p>
+
+    <form id="guess-row" class="row" autocomplete="off">
+      <input id="guess" type="text" inputmode="numeric" maxlength="6" aria-label="Your guess">
+      <button id="guess-button" type="submit">Guess!</button>
+    </form>
+
+    <div id="end-row" class="row" hidden>
+      <button id="again-button" type="button">Play again</button>
+      <button id="quit-button" type="button">Quit</button>
+    </div>
+
+    <p id="tries"></p>
+    <p id="history"></p>
+  </section>
+
+  <section id="goodbye" hidden>
+    <h2>Thanks for playing. Goodbye!</h2>
+    <p>You can close this tab now.</p>
+    <p><button id="back-button" type="button">Actually, one more round</button></p>
+  </section>
+</main>
+
+<script>
+  const LOW = 1;
+  const HIGH = 100;
+  const RAINBOW = ["#ff5e57", "#ffa801", "#ffdd59", "#0be881", "#4bcffa", "#a55eea", "#ff6fb5"];
+  const WIN_MESSAGES = ["Congratulations!", "You got it!", "Nailed it!", "Brilliant!"];
+  const COLORS = { high: "#ff5e57", low: "#4bcffa", win: "#0be881", neutral: "#ffdd59" };
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+
+  const game = $("game");
+  const goodbye = $("goodbye");
+  const feedback = $("feedback");
+  const hint = $("hint");
+  const guessRow = $("guess-row");
+  const endRow = $("end-row");
+  const guessInput = $("guess");
+  const triesText = $("tries");
+  const historyText = $("history");
+  const confettiLayer = $("confetti");
+
+  let secret, attempts, history, lowest, highest;
+
+  const randomBetween = (min, max) => Math.random() * (max - min) + min;
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+  // ---------- game logic ----------
+
+  function newGame() {
+    secret = Math.floor(Math.random() * (HIGH - LOW + 1)) + LOW;
+    attempts = 0;
+    history = [];
+    lowest = LOW;
+    highest = HIGH;
+
+    confettiLayer.replaceChildren();
+    goodbye.hidden = true;
+    game.hidden = false;
+    endRow.hidden = true;
+    guessRow.hidden = false;
+    setFeedback("Take a guess!", COLORS.neutral);
+    hint.textContent = "";
+    updateStats();
+    guessInput.value = "";
+    guessInput.focus();
+  }
+
+  function checkGuess() {
+    const raw = guessInput.value.trim();
+    guessInput.value = "";
+    guessInput.focus();
+
+    if (!/^[+-]?\d+$/.test(raw)) {
+      setFeedback("Whole numbers only!", COLORS.neutral);
+      return;
+    }
+    const guess = Number(raw);
+    if (guess < LOW || guess > HIGH) {
+      setFeedback(`Stay between ${LOW} and ${HIGH}!`, COLORS.neutral);
+      return;
+    }
+
+    attempts += 1;
+    history.push(guess);
+
+    if (guess > secret) {
+      highest = Math.min(highest, guess - 1);
+      setFeedback("▲ Too high!", COLORS.high);
+    } else if (guess < secret) {
+      lowest = Math.max(lowest, guess + 1);
+      setFeedback("▼ Too low!", COLORS.low);
+    } else {
+      win();
+      return;
+    }
+
+    hint.textContent = `It's somewhere from ${lowest} to ${highest}.`;
+    updateStats();
+  }
+
+  function win() {
+    const tries = attempts === 1 ? "try" : "tries";
+    setFeedback(pick(WIN_MESSAGES), COLORS.win);
+    hint.textContent = `The number was ${secret}. You got it in ${attempts} ${tries}!`;
+    updateStats();
+    guessRow.hidden = true;
+    endRow.hidden = false;
+    $("again-button").focus();
+    launchConfetti();
+  }
+
+  function quit() {
+    confettiLayer.replaceChildren();
+    game.hidden = true;
+    goodbye.hidden = false;
+    $("back-button").focus();
+    // Browsers only allow this for tabs a script opened; otherwise the goodbye screen stays.
+    window.close();
+  }
+
+  function setFeedback(text, color) {
+    feedback.textContent = text;
+    feedback.style.color = color;
+    feedback.classList.remove("pop");
+    void feedback.offsetWidth; // restart the pop animation
+    feedback.classList.add("pop");
+  }
+
+  function updateStats() {
+    triesText.textContent = `Tries: ${attempts}`;
+    historyText.textContent = history.length ? `Your guesses: ${history.join("  ")}` : "";
+  }
+
+  // ---------- decorations ----------
+
+  function buildTitle() {
+    const title = $("title");
+    for (const char of "Guess the Number!") {
+      const span = document.createElement("span");
+      span.textContent = char;
+      span.setAttribute("aria-hidden", "true");
+      title.append(span);
+    }
+    let offset = 0;
+    const paint = () => {
+      [...title.children].forEach((span, i) => {
+        span.style.color = RAINBOW[(i + offset) % RAINBOW.length];
+      });
+      offset += 1;
+    };
+    paint();
+    if (!reducedMotion) setInterval(paint, 350);
+  }
+
+  function launchConfetti() {
+    if (reducedMotion) return;
+    for (let i = 0; i < 120; i++) {
+      const piece = document.createElement("div");
+      const size = randomBetween(7, 14);
+      piece.className = "piece";
+      piece.style.left = `${randomBetween(0, 100)}vw`;
+      piece.style.width = `${size}px`;
+      piece.style.height = `${size}px`;
+      piece.style.background = pick(RAINBOW);
+      piece.style.borderRadius = Math.random() < 0.5 ? "50%" : "2px";
+      piece.style.setProperty("--drift", `${randomBetween(-80, 80)}px`);
+      piece.style.animationDuration = `${randomBetween(2, 4.5)}s`;
+      piece.style.animationDelay = `${randomBetween(0, 1.5)}s`;
+      piece.addEventListener("animationend", () => piece.remove());
+      confettiLayer.append(piece);
+    }
+  }
+
+  // ---------- start ----------
+
+  $("low").textContent = LOW;
+  $("high").textContent = HIGH;
+  guessRow.addEventListener("submit", (event) => {
+    event.preventDefault();
+    checkGuess();
+  });
+  $("again-button").addEventListener("click", newGame);
+  $("back-button").addEventListener("click", newGame);
+  $("quit-button").addEventListener("click", quit);
+
+  buildTitle();
+  newGame();
+</script>
+
+</body>
+</html>
