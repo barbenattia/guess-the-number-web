@@ -64,6 +64,14 @@
 
   #hint { min-height: 1.6rem; margin: 12px 0 36px; font-size: 1.05rem; }
 
+  /* Easter egg message, shown only when someone guesses 42. */
+  #egg {
+    margin: -22px 0 32px;
+    font-size: 1.05rem;
+    font-weight: bold;
+    color: var(--neutral);
+  }
+
   .row {
     display: flex;
     gap: 16px;
@@ -157,6 +165,7 @@
 
     <p id="feedback" role="status"></p>
     <p id="hint" role="status"></p>
+    <p id="egg" role="status" hidden></p>
 
     <form id="guess-row" class="row" autocomplete="off">
       <input id="guess" type="text" inputmode="numeric" maxlength="6" aria-label="Your guess">
@@ -184,6 +193,8 @@
   const HIGH = 100;
   const RAINBOW = ["#ff5e57", "#ffa801", "#ffdd59", "#0be881", "#4bcffa", "#a55eea", "#ff6fb5"];
   const WIN_MESSAGES = ["Congratulations!", "You got it!", "Nailed it!", "Brilliant!"];
+  const EGG_NUMBER = 42;
+  const EGG_MESSAGE = "Congratulations! You've found the Answer to the Great Question of Life, the Universe and Everything!";
   const COLORS = { high: "#ff5e57", low: "#4bcffa", win: "#0be881", neutral: "#ffdd59" };
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -193,6 +204,7 @@
   const goodbye = $("goodbye");
   const feedback = $("feedback");
   const hint = $("hint");
+  const egg = $("egg");
   const guessRow = $("guess-row");
   const endRow = $("end-row");
   const guessInput = $("guess");
@@ -221,6 +233,7 @@
     guessRow.hidden = false;
     setFeedback("Take a guess!", COLORS.neutral);
     hint.textContent = "";
+    showEgg(null);
     updateStats();
     guessInput.value = "";
     guessInput.focus();
@@ -230,6 +243,7 @@
     const raw = guessInput.value.trim();
     guessInput.value = "";
     guessInput.focus();
+    showEgg(null);
 
     if (!/^[+-]?\d+$/.test(raw)) {
       setFeedback("Whole numbers only!", COLORS.neutral);
@@ -243,6 +257,11 @@
 
     attempts += 1;
     history.push(guess);
+
+    // Easter egg: 42 gets a special message, whether or not it's the secret number.
+    if (guess === EGG_NUMBER) {
+      showEgg(guess === secret ? EGG_MESSAGE : `${EGG_MESSAGE} Sadly, it's not my number.`);
+    }
 
     if (guess > secret) {
       highest = Math.min(highest, guess - 1);
@@ -277,6 +296,11 @@
     $("back-button").focus();
     // Browsers only allow this for tabs a script opened; otherwise the goodbye screen stays.
     window.close();
+  }
+
+  function showEgg(text) {
+    egg.textContent = text || "";
+    egg.hidden = !text;
   }
 
   function setFeedback(text, color) {
